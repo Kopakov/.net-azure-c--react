@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: modernapp-config
+  namespace: modernapp
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  ConnectionStrings__DefaultConnection: "Server=sqlserver-service;Database=ModernAppDb;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=true;MultipleActiveResultSets=true"
+  ConnectionStrings__RedisConnection: "redis-service:6379"
+  JwtSettings__SecretKey: "YourSuperSecretKeyThatIsAtLeast32CharactersLong!"
+  JwtSettings__Issuer: "ModernApp"
+  JwtSettings__Audience: "ModernAppUsers"
+  JwtSettings__ExpiryInHours: "24"

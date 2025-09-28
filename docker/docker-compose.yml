@@ -1,0 +1,67 @@
+version: "3.8"
+
+services:
+  # SQL Server Database
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: modernapp-sqlserver
+    environment:
+      SA_PASSWORD: "YourStrong@Passw0rd"
+      ACCEPT_EULA: "Y"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    networks:
+      - modernapp-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: modernapp-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - modernapp-network
+
+  # API Service
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    container_name: modernapp-api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Server=sqlserver;Database=ModernAppDb;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=true;MultipleActiveResultSets=true
+      - ConnectionStrings__RedisConnection=redis:6379
+    ports:
+      - "7001:80"
+      - "7002:443"
+    depends_on:
+      - sqlserver
+      - redis
+    networks:
+      - modernapp-network
+
+  # Frontend Service
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.frontend
+    container_name: modernapp-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    networks:
+      - modernapp-network
+
+volumes:
+  sqlserver_data:
+  redis_data:
+
+networks:
+  modernapp-network:
+    driver: bridge

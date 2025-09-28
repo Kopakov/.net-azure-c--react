@@ -1,0 +1,99 @@
+# Azure DevOps Pipeline
+trigger:
+- main
+- develop
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  buildConfiguration: 'Release'
+  dotNetFramework: 'net8.0'
+
+stages:
+- stage: Build
+  displayName: 'Build and Test'
+  jobs:
+  - job: BuildJob
+    displayName: 'Build Job'
+    steps:
+    - task: UseDotNet@2
+      displayName: 'Use .NET 8 SDK'
+      inputs:
+        packageType: 'sdk'
+        version: '8.0.x'
+
+    - task: NodeTool@0
+      displayName: 'Use Node.js 18'
+      inputs:
+        versionSpec: '18.x'
+
+    - task: DotNetCoreCLI@2
+      displayName: 'Restore .NET packages'
+      inputs:
+        command: 'restore'
+        projects: '**/*.csproj'
+
+    - script: |
+        cd frontend
+        npm ci
+      displayName: 'Restore Node.js packages'
+
+    - task: DotNetCoreCLI@2
+      displayName: 'Build .NET projects'
+      inputs:
+        command: 'build'
+        projects: '**/*.csproj'
+        arguments: '--configuration $(buildConfiguration) --no-restore'
+
+    - task: DotNetCoreCLI@2
+      displayName: 'Run .NET tests'
+      inputs:
+        command: 'test'
+        projects: '**/*Tests/*.csproj'
+        arguments: '--configuration $(buildConfiguration) --no-build --collect:"XPlat Code Coverage" --logger trx --results-directory $(Agent.TempDirectory)'
+
+    - script: |
+        cd frontend
+        npm run build
+      displayName: 'Build React frontend'
+
+    - script: |
+        cd frontend
+        npm test -- --coverage --watchAll=false
+      displayName: 'Run React tests'
+
+    - task: PublishTestResults@2
+      displayName: 'Publish test results'
+      inputs:
+        testResultsFormat: 'VSTest'
+        testResultsFiles: '**/*.trx'
+        searchFolder: '$(Agent.TempDirectory)'
+
+    - task: PublishCodeCoverageResults@1
+      displayName: 'Publish code coverage'
+      inputs:
+        codeCoverageTool: 'Cobertura'
+        summaryFileLocation: '**/coverage.xml'
+
+- stage: Deploy
+  displayName: 'Deploy to Azure'
+  dependsOn: Build
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+  jobs:
+  - deployment: DeployJob
+    displayName: 'Deploy Job'
+    environment: 'production'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: AzureContainerInstances@0
+            displayName: 'Deploy to Azure Container Instances'
+            inputs:
+              azureSubscription: '$(azureServiceConnection)'
+              resourceGroupName: '$(resourceGroupName)'
+              location: '$(location)'
+              imageName: '$(imageName)'
+              containerName: '$(containerName)'
+              ports: '80'

@@ -1,0 +1,62 @@
+using Microsoft.EntityFrameworkCore.Storage;
+using ModernApp.Core.Entities;
+using ModernApp.Core.Interfaces;
+using ModernApp.Infrastructure.Data;
+
+namespace ModernApp.Infrastructure.Repositories;
+
+public class UnitOfWork : IUnitOfWork
+{
+    private readonly ApplicationDbContext _context;
+    private IDbContextTransaction? _transaction;
+
+    public UnitOfWork(ApplicationDbContext context)
+    {
+        _context = context;
+        Products = new GenericRepository<Product>(_context);
+        Orders = new GenericRepository<Order>(_context);
+        OrderItems = new GenericRepository<OrderItem>(_context);
+        Users = new GenericRepository<User>(_context);
+    }
+
+    public IGenericRepository<Product> Products { get; }
+    public IGenericRepository<Order> Orders { get; }
+    public IGenericRepository<OrderItem> OrderItems { get; }
+    public IGenericRepository<User> Users { get; }
+
+    public async Task<int> SaveChangesAsync()
+    {
+        return await _context.SaveChangesAsync();
+    }
+
+    public async Task BeginTransactionAsync()
+    {
+        _transaction = await _context.Database.BeginTransactionAsync();
+    }
+
+    public async Task CommitTransactionAsync()
+    {
+        if (_transaction != null)
+        {
+            await _transaction.CommitAsync();
+            await _transaction.DisposeAsync();
+            _transaction = null;
+        }
+    }
+
+    public async Task RollbackTransactionAsync()
+    {
+        if (_transaction != null)
+        {
+            await _transaction.RollbackAsync();
+            await _transaction.DisposeAsync();
+            _transaction = null;
+        }
+    }
+
+    public void Dispose()
+    {
+        _transaction?.Dispose();
+        _context.Dispose();
+    }
+}
